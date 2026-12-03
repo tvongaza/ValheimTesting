@@ -10,8 +10,19 @@ using Valheim.Testing.GameSessions;
 /// <summary>One strictly pinned, recorded command to the exact local client or server a concurrent run owns.</summary>
 internal static class OwnedCliCommand
 {
-    internal const string Usage = "valheim-test cli --evidence RUN_EVIDENCE [--role client|server] --phase menu|world --command TEXT [--timeout-seconds 1..15] " +
-        "(or --expect-strict FILE in place of --phase)";
+    /// <summary>
+    /// The longest one command may take on a run's own connection (#1027): as long as ValheimCLI's own waits (cli_reload,
+    /// the save extension). Past that, work polls with repeated commands.
+    /// </summary>
+    internal const int MaxTimeoutSeconds = 600;
+
+    internal const int DefaultTimeoutSeconds = 5;
+
+    internal static readonly string Usage = "valheim-test cli --evidence RUN_EVIDENCE [--role client|server] --phase menu|world --command TEXT " +
+        $"[--timeout-seconds 1..{MaxTimeoutSeconds}] (or --expect-strict FILE in place of --phase)";
+
+    internal static readonly string TimeoutRefusal = $"--timeout-seconds takes whole seconds 1..{MaxTimeoutSeconds} " +
+        $"(default {DefaultTimeoutSeconds}); longer work polls with repeated commands.";
 
     internal static int Run(string[] args, TextWriter? output = null, TextWriter? error = null)
     {
@@ -28,10 +39,12 @@ internal static class OwnedCliCommand
             values.ContainsKey("--phase") == values.ContainsKey("--expect-strict") ||
             values.GetValueOrDefault("--role") is { } roleValue && roleValue is not (OwnedClientCommandLease.ClientRole or OwnedClientCommandLease.ServerRole) ||
             values.GetValueOrDefault("--phase") is { } phase && phase is not ("menu" or "world") ||
-            values["--command"].IndexOfAny(['\0', '\r', '\n']) >= 0 ||
-            values.TryGetValue("--timeout-seconds", out string? timeoutText) &&
-                (!int.TryParse(timeoutText, NumberStyles.None, CultureInfo.InvariantCulture, out int seconds) || seconds is < 1 or > 15))
+            values["--command"].IndexOfAny(['\0', '\r', '\n']) >= 0)
         { error.WriteLine("Usage: " + Usage); return 2; }
+        int timeoutSeconds = DefaultTimeoutSeconds;
+        if (values.TryGetValue("--timeout-seconds", out string? timeoutText) &&
+            (!int.TryParse(timeoutText, NumberStyles.None, CultureInfo.InvariantCulture, out timeoutSeconds) || timeoutSeconds is < 1 or > MaxTimeoutSeconds))
+        { error.WriteLine(TimeoutRefusal); error.WriteLine("Usage: " + Usage); return 2; }
         if (!OperatingSystem.IsWindows() && !OperatingSystem.IsMacOS() && !OperatingSystem.IsLinux())
         { error.WriteLine("REFUSED: this owned-game passthrough supports Windows, macOS and Linux."); return 3; }
         try
@@ -39,11 +52,13 @@ internal static class OwnedCliCommand
             string evidence = Path.GetFullPath(values["--evidence"]);
             // A detached route remains as evidence after finish. Never fall back to a direct connection if its owner is gone.
             if (File.Exists(Path.Combine(evidence, DetachedCommandQueue.RouteFile)))
-                return DetachedCommandQueue.Submit(evidence, values, output, error);
+            {
+                if (timeoutSeconds > DetachedCommandQueue.MaxTimeoutSeconds) { error.WriteLine("REFUSED: " + DetachedCommandQueue.TimeoutRefusal); return 3; }
+                return DetachedCommandQueue.Submit(evidence, values, timeoutSeconds, output, error);
+            }
             string role = values.TryGetValue("--role", out string? chosen) ? chosen : DefaultRole(evidence);
             using var actor = Connect(evidence, role, values.GetValueOrDefault("--phase"), values.GetValueOrDefault("--expect-strict"),
-                TimeSpan.FromSeconds(values.TryGetValue("--timeout-seconds", out string? limit) ? int.Parse(limit, CultureInfo.InvariantCulture) : 5),
-                out var recording, out string commandLog);
+                TimeSpan.FromSeconds(timeoutSeconds), out var recording, out string commandLog);
             if (ScreenshotSupersize(values["--command"]) is { } supersize)
             {
                 var capture = OwnedScreenshot.Capture(actor, evidence, values["--command"], supersize,

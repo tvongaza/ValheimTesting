@@ -306,9 +306,55 @@ public sealed class OwnedCliCommandTests
         Assert.Equal(2, OwnedCliCommand.Run(["--evidence", "/run", "--phase", "menu", "--expect-strict", "pins",
             "--command", "cli_world"], output, error));
         Assert.Equal(2, OwnedCliCommand.Run(["--evidence", "/run", "--phase", "menu", "--command", "cli_world\ncli_save"], output, error));
-        Assert.Equal(2, OwnedCliCommand.Run(["--evidence", "/run", "--phase", "menu", "--command", "cli_world",
-            "--timeout-seconds", "16"], output, error));
         Assert.Equal(2, OwnedCliCommand.Run(["--evidence", "/run", "--role", "both", "--phase", "menu", "--command", "cli_world"], output, error));
+    }
+
+    [Theory]
+    [InlineData("0")]
+    [InlineData("601")]
+    [InlineData("1.5")]
+    [InlineData("-3")]
+    public void TimeoutOutsideTheBoundIsRefusedNamingTheMaximum(string seconds)
+    {
+        using var output = new StringWriter(); using var error = new StringWriter();
+        Assert.Equal(2, OwnedCliCommand.Run(["--evidence", "/run", "--phase", "menu", "--command", "cli_world",
+            "--timeout-seconds", seconds], output, error));
+        Assert.StartsWith("--timeout-seconds takes whole seconds 1..600 (default 5)", error.ToString());
+        Assert.Contains("Usage: valheim-test cli", error.ToString());
+    }
+
+    [Theory]
+    [InlineData("16")]
+    [InlineData("600")]
+    public void TimeoutsAboveTheOldFifteenSecondCapPassParsing(string seconds)
+    {
+        // #1027: past argument parsing, a missing run's evidence is the next refusal, not usage.
+        using var output = new StringWriter(); using var error = new StringWriter();
+        int code = OwnedCliCommand.Run(["--evidence", Path.Combine(Path.GetTempPath(), "missing-run-" + Guid.NewGuid().ToString("N")),
+            "--phase", "menu", "--command", "cli_world", "--timeout-seconds", seconds], output, error);
+        Assert.Equal(3, code);
+        Assert.DoesNotContain("Usage:", error.ToString());
+        Assert.StartsWith("REFUSED:", error.ToString());
+    }
+
+    [Theory]
+    [InlineData("15", false)]
+    [InlineData("16", true)]
+    public void DetachedServersKeepTheShortTimeoutBound(string seconds, bool refusedForTimeout)
+    {
+        string evidence = Directory.CreateTempSubdirectory("detached-timeout-").FullName;
+        try
+        {
+            // An unreadable route: an accepted timeout reaches the queue, which then refuses the route itself.
+            File.WriteAllText(Path.Combine(evidence, DetachedCommandQueue.RouteFile), "{}");
+            using var output = new StringWriter(); using var error = new StringWriter();
+            int code = OwnedCliCommand.Run(["--evidence", evidence, "--phase", "world", "--command", "cli_world",
+                "--timeout-seconds", seconds], output, error);
+            Assert.Equal(3, code);
+            Assert.StartsWith("REFUSED: ", error.ToString());
+            Assert.Equal(refusedForTimeout, error.ToString().Contains("a detached server takes --timeout-seconds 1..15", StringComparison.Ordinal));
+        }
+        finally { Directory.Delete(evidence, true); }
     }
 
     [Fact]

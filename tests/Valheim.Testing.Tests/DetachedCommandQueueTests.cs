@@ -28,6 +28,18 @@ public sealed class DetachedCommandQueueTests : IDisposable
         DetachedCommandQueue.Read<DetachedCommandQueue.Reply>(DetachedCommandQueue.Slot(route, slot, "reply"));
     public void Dispose() => Directory.Delete(_root, true);
 
+    [Theory]
+    [InlineData(1, true)]
+    [InlineData(DetachedCommandQueue.MaxTimeoutSeconds, true)]
+    [InlineData(0, false)]
+    [InlineData(DetachedCommandQueue.MaxTimeoutSeconds + 1, false)]
+    public void DetachedCommandsKeepTheirShortBound(int seconds, bool valid)
+    {
+        var request = Request(Route()) with { TimeoutSeconds = seconds };
+        if (valid) DetachedCommandQueue.Validate(request);
+        else Assert.Throws<InvalidDataException>(() => DetachedCommandQueue.Validate(request));
+    }
+
     [Fact]
     public void IntentPrecedesDispatchAndOnlySupervisorWritesTheJournal()
     {
