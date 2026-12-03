@@ -10,6 +10,15 @@ internal sealed class DetachedCommandQueue : IDisposable
 {
     internal const string RouteFile = "detached-command-route.json";
     internal const int Capacity = 64, MaxBytes = 65536;
+
+    /// <summary>
+    /// This queue runs every caller's requests one at a time and each caller waits about a minute for its request to start,
+    /// so one long command would leave queued callers with unknown outcomes: commands here keep a short bound (#1027).
+    /// </summary>
+    internal const int MaxTimeoutSeconds = 15;
+
+    internal static readonly string TimeoutRefusal = $"a detached server takes --timeout-seconds 1..{MaxTimeoutSeconds}: its queue runs " +
+        "every caller's requests one at a time, so a longer command would leave queued callers without an outcome.";
     internal sealed record Route(string Run, string Control, string Evidence, int Pid, string Started, OwnedClientCommandLease Server)
     { public int Boot { get; init; } = 1; public int CompletionSeconds { get; init; } = 1050; }
     internal sealed record Status(Route Route, string State);
@@ -92,7 +101,7 @@ internal sealed class DetachedCommandQueue : IDisposable
         return WaitForReply(route, request, slot, output, error);
     }
 
-    internal static int Submit(string evidence, Dictionary<string, string> values, TextWriter output, TextWriter error)
+    internal static int Submit(string evidence, Dictionary<string, string> values, int timeoutSeconds, TextWriter output, TextWriter error)
     {
         var route = CurrentRoute(evidence);
         if (route.Evidence != evidence || !Path.IsPathFullyQualified(route.Control) || !RunJournal.SafeName(route.Run) ||
@@ -102,7 +111,7 @@ internal sealed class DetachedCommandQueue : IDisposable
         string pins = values.TryGetValue("--expect-strict", out var supplied) ? supplied :
             Path.Combine(evidence, OwnedClientCommandLease.PhasePins("server", values["--phase"]));
         var request = new Request(Guid.NewGuid().ToString("N"), route, DateTime.UtcNow.AddSeconds(60), values["--command"],
-            StrictExpectations.Load(pins), values.TryGetValue("--timeout-seconds", out var seconds) ? int.Parse(seconds, System.Globalization.CultureInfo.InvariantCulture) : 5);
+            StrictExpectations.Load(pins), timeoutSeconds);
         Validate(request);
         int slot = Publish(route, request);
         return WaitForReply(route, request, slot, output, error);
@@ -236,7 +245,7 @@ internal sealed class DetachedCommandQueue : IDisposable
         if (request.Route.CompletionSeconds is < 1 or > 18000 || request.Operation is not ("command" or "save" or "stop" or "restart" or "swap") ||
             !Guid.TryParseExact(request.Id, "N", out _) || request.Command.Length is < 1 or > 4096 ||
             request.Command.IndexOfAny(['\r', '\n', '\0']) >= 0 || request.Pins.Length is < 1 or > 32768 ||
-            request.TimeoutSeconds is < 1 or > 15 || request.ExpiresUtc.Kind != DateTimeKind.Utc || request.ExpiresUtc > DateTime.UtcNow.AddSeconds(61))
+            request.TimeoutSeconds is < 1 or > MaxTimeoutSeconds || request.ExpiresUtc.Kind != DateTimeKind.Utc || request.ExpiresUtc > DateTime.UtcNow.AddSeconds(61))
             throw new InvalidDataException("Invalid or unbounded detached command request.");
         if (request.Operation == "swap") DetachedModSwap.Validate(request.Swap!);
         else if (request.Swap != null) throw new InvalidDataException("Swap inputs belong only to a swap operation.");

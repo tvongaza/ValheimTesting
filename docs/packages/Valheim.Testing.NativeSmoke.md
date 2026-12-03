@@ -338,7 +338,7 @@ valheim-test cli --evidence RUN_EVIDENCE --phase world --command TEXT
 | `--phase menu\|world` | Which published pins to verify first; a [menu-only run](#make-a-character-at-the-menu) has only menu pins |
 | `--expect-strict FILE` | Other strict pins, in place of `--phase` |
 | `--command TEXT` | One game command; `cli_screenshot` takes only a size, 1 to 4 |
-| `--timeout-seconds 1..15` | The command deadline. Default 5 |
+| `--timeout-seconds 1..600` | The command deadline, default 5; detached servers 1..15 |
 
 | Run | Evidence folder |
 |---|---|
@@ -346,7 +346,7 @@ valheim-test cli --evidence RUN_EVIDENCE --phase world --command TEXT
 | `server-load`, the server | `RUN/evidence` |
 | `server-load`, the joined client | `RUN/evidence/client` |
 
-It checks the exact process, the port's owner and the strict pins, records the command in `owned-cli-command-*.jsonl`, sends it once and never retries.
+It checks the exact process, the port's owner and the strict pins, records the command in `owned-cli-command-*.jsonl`, sends it once and never retries. Work longer than 600 seconds polls with repeated commands.
 
 ## env
 
@@ -399,7 +399,7 @@ Experimental, Windows only. `detach server-load` starts a server-only held run u
 
 Use the evidence directory printed by the held server for later `cli` calls. Detached evidence routes them through the original supervisor: the caller proves its journalled identity, and the supervisor checks the exact server boot, listener owner and strict pins before dispatch. The supervisor alone appends command intent and outcome to the run journal. `finish` closes command admission, waits for the current operation to settle, and refuses work still queued before teardown.
 
-Each supervisor lifetime accepts at most 64 write-once requests, commands and checkpoints together. Restart never recreates the queue or reuses slots. A request expires if it has not started within 60 seconds; each game call keeps the existing `--timeout-seconds 1..15` bound. Private evidence records each operation ID and its `completed`, `refused` or `unknown` outcome. A lost reply or interrupted dispatch is `unknown`: never repeat that mutation; inspect the evidence and use read-only observations to establish the state. The route stays in evidence after finish, so a later call refuses instead of contacting a leftover server directly. An unknown operation blocks all later game commands and checkpoints; use status and evidence, then finish or exact recovery. This remains Windows server-only; detached clients and detached macOS ownership are separate work.
+Each supervisor lifetime accepts at most 64 write-once requests, commands and checkpoints together. Restart never recreates the queue or reuses slots. A request expires if it has not started within 60 seconds; each game call keeps a `--timeout-seconds 1..15` bound: the queue runs every caller's requests one at a time, so a longer command would leave queued callers without an outcome. Private evidence records each operation ID and its `completed`, `refused` or `unknown` outcome. A lost reply or interrupted dispatch is `unknown`: never repeat that mutation; inspect the evidence and use read-only observations to establish the state. The route stays in evidence after finish, so a later call refuses instead of contacting a leftover server directly. An unknown operation blocks all later game commands and checkpoints; use status and evidence, then finish or exact recovery. This remains Windows server-only; detached clients and detached macOS ownership are separate work.
 
 `save` requires the pinned world's completed-save result with an advancing save number. `stop` first confirms a fresh save, asks only the exact owned process to quit, then archives and hashes its world and stopped boot logs. A forced kill or prior exit fails the clean checkpoint. In `stopped`, the supervisor retains the host lock, profile and original fixture; ordinary game commands are refused. `restart` verifies the archive and source hashes, restores the immutable original fixture (discarding the current round only after its verified archive), and boots through the same owner. It verifies the new session identity, strict pins, test access and world readiness before publishing the next boot. Requests naming the previous boot are refused even if they were queued before restart. A live waiter follows each boot; an unexpected exit closes admission and marks the state unknown. Final `finish` uses the normal verified-fetch retirement and releases the run's ownership.
 
