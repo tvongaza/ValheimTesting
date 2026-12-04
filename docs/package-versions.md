@@ -14,7 +14,7 @@ Every ValheimTesting package, its newest released version and its use. [`toolkit
 | [Valheim.Testing.Bindings](https://www.nuget.org/packages/Valheim.Testing.Bindings) | `0.6.0` | Offline check that a built mod still binds to the game assemblies ([page](packages/Valheim.Testing.Bindings.md)) |
 | [Valheim.Testing.Bindings.Tool](https://www.nuget.org/packages/Valheim.Testing.Bindings.Tool) | `0.6.0` | The same check as the `valheim-bindings` .NET tool ([page](packages/Valheim.Testing.Bindings.Tool.md)) |
 | [Valheim.Testing.Cli](https://www.nuget.org/packages/Valheim.Testing.Cli) | `0.6.0` | ValheimCLI's client transport; the Game package depends on it ([page](packages/Valheim.Testing.Cli.md)) |
-| [Valheim.Testing.NativeSmoke](https://www.nuget.org/packages/Valheim.Testing.NativeSmoke) | `0.6.0` | `valheim-test`: one-command native load checks ([page](packages/Valheim.Testing.NativeSmoke.md)) |
+| [Valheim.Testing.NativeSmoke](https://www.nuget.org/packages/Valheim.Testing.NativeSmoke) | `0.6.1` | `valheim-test`: one-command native load checks ([page](packages/Valheim.Testing.NativeSmoke.md)) |
 
 For a unit-test project that links your mod's sources:
 
@@ -51,7 +51,7 @@ For the two tools:
 
 ```sh
 dotnet tool install Valheim.Testing.Bindings.Tool --version 0.6.0 --tool-path .tools
-dotnet tool install Valheim.Testing.NativeSmoke --version 0.6.0 --global
+dotnet tool install Valheim.Testing.NativeSmoke --version 0.6.1 --global
 ```
 
 The first command installs `valheim-bindings` into `.tools` for your mod's CI job. The second installs `valheim-test` globally for native checks.
