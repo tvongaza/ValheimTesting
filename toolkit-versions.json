@@ -9,7 +9,7 @@
     "Valheim.Testing.Adapter": "0.6.0",
     "Valheim.Testing.Bindings": "0.6.0",
     "Valheim.Testing.Bindings.Tool": "0.6.0",
-    "Valheim.Testing.NativeSmoke": "0.6.0"
+    "Valheim.Testing.NativeSmoke": "0.6.1"
   },
   "releasedCliCommit": "9aa6b718d648ad8a6d8d4e817b20a326b2eb020a"
 }
