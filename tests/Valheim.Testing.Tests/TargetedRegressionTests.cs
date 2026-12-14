@@ -192,7 +192,7 @@ public sealed class TargetedRegressionTests : IDisposable
 
     [Theory]
     [InlineData(9, 180)]
-    [InlineData(300, 3601)]
+    [InlineData(300, 43201)]
     public void RegressionClientUsesTheSameStartAndJoinLimitsAsClientRunPlan(int start, int join)
     {
         var client = new RegressionClient { Character = "disposable", StartSeconds = start, JoinSeconds = join };
