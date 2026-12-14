@@ -67,7 +67,7 @@ public sealed class NativeSmokeOutputTests
     }
     [Theory]
     [InlineData("9")]
-    [InlineData("21601")]
+    [InlineData("43201")]
     [InlineData("-1")]
     [InlineData("600.5")]
     [InlineData("invalid")]
@@ -83,7 +83,7 @@ public sealed class NativeSmokeOutputTests
     [Theory]
     [InlineData("600")]
     [InlineData("3600")]
-    [InlineData("21600")]
+    [InlineData("43200")]
     public void StartAcceptsLongWorldEntryDeadlineForFirstGeneration(string seconds)
     {
         Assert.True(StartArguments.TryRead(

@@ -205,7 +205,7 @@ public sealed class TargetedRegressionTests : IDisposable
     public void RegressionClientAllowsHoursToEnterAWorldThatGeneratesOnLoad()
     {
         new RegressionClient { Character = "disposable", JoinSeconds = ClientTimeouts.MaximumJoinSeconds }.Validate();
-        Assert.Contains("[--join-seconds 10..21600]", ServerLoad.Usage);
+        Assert.Contains("[--join-seconds 10..43200]", ServerLoad.Usage);
     }
 
     [Fact] public void AnX64RegressionWithAnArm64OnlyLoaderStopsBeforeTheDisposableCopy()
