@@ -7,8 +7,10 @@ internal static class ClientTimeouts
     internal const int DefaultJoinSeconds = 180;
     internal const int MinimumJoinSeconds = 10;
     // A world that generates its content on load (a roads network over a whole map) can take 20 to 40 minutes to become
-    // joinable; the hour covers that and still ends a game that never gets there.
-    internal const int MaximumJoinSeconds = 3600;
+    // joinable on a fast PC and well over an hour on a 16 GB Mac; six hours covers a slow machine. The wait reads the game
+    // all along, so a client that exits or whose ValheimCLI stops answering ends it at once; the cap only ends a game
+    // whose thread stays blocked.
+    internal const int MaximumJoinSeconds = 21600;
 
     internal static bool IsJoinSeconds(int seconds) => seconds is >= MinimumJoinSeconds and <= MaximumJoinSeconds;
 
