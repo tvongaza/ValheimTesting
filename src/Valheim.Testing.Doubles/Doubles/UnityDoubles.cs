@@ -235,22 +235,25 @@ public partial struct Mathf
 
     public static float Sqrt(float f) => (float)System.Math.Sqrt(f);
     public static float Abs(float f) => System.Math.Abs(f);
-    public static float Min(float a, float b) => System.Math.Min(a, b);
-    public static float Max(float a, float b) => System.Math.Max(a, b);
+    // Unity's Min and Max compare with < and >, so a NaN is kept only when it comes first, and no values give 0.
+    public static float Min(float a, float b) => a < b ? a : b;
+    public static float Max(float a, float b) => a > b ? a : b;
     public static int Min(int a, int b) => System.Math.Min(a, b);
     public static int Max(int a, int b) => System.Math.Max(a, b);
 
     public static float Min(params float[] values)
     {
+        if (values.Length == 0) return 0f;
         float m = values[0];
-        for (int i = 1; i < values.Length; i++) m = System.Math.Min(m, values[i]);
+        for (int i = 1; i < values.Length; i++) if (values[i] < m) m = values[i];
         return m;
     }
 
     public static float Max(params float[] values)
     {
+        if (values.Length == 0) return 0f;
         float m = values[0];
-        for (int i = 1; i < values.Length; i++) m = System.Math.Max(m, values[i]);
+        for (int i = 1; i < values.Length; i++) if (values[i] > m) m = values[i];
         return m;
     }
 

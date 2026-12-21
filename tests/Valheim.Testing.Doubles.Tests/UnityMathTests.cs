@@ -119,6 +119,22 @@ public sealed class UnityMathTests
         Assert.True(c == new Color(0.1f, 0.2f, 0.3f, 0.4f + Near));
     }
 
+    // Unity's Mathf.Min and Max (UnityCsReference, Runtime/Export/Math/Mathf.cs, 6000.0) are a < b ? a : b and a > b ? a : b,
+    // and their params forms loop the same way and return 0 for no values. System.Math.Min and Max return NaN for any NaN.
+    [Fact] public void MathfMinAndMaxCompareAsUnitysDo()
+    {
+        Assert.Equal(1f, Mathf.Min(float.NaN, 1f));
+        Assert.True(float.IsNaN(Mathf.Min(1f, float.NaN)));
+        Assert.Equal(1f, Mathf.Max(float.NaN, 1f));
+        Assert.True(float.IsNaN(Mathf.Max(1f, float.NaN)));
+        Assert.Equal(0.5f, Mathf.Min(1f, float.NaN, 0.5f));
+        Assert.Equal(2f, Mathf.Max(1f, float.NaN, 2f));
+        Assert.Equal(0f, Mathf.Min(Array.Empty<float>()));
+        Assert.Equal(0f, Mathf.Max(Array.Empty<float>()));
+        Assert.Equal(-3f, Mathf.Min(2f, -3f, 1f));
+        Assert.Equal(4f, Mathf.Max(2f, 4f, 1f));
+    }
+
     // The members the game's CoreModule does NOT mark AggressiveInlining, among those the doubles define; every other public
     // member of these types is marked in the game, so it must be marked here.
     private static readonly Dictionary<Type, string[]> NotInlinedInTheGame = new()
