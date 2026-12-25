@@ -417,7 +417,7 @@ public partial class ZLog
     private static void Write(string level, object o)
     {
         string line = o?.ToString() ?? "";
-        BepInEx.Logging.ManualLogSource.Captured?.Add(line);
+        BepInEx.Logging.ManualLogSource.Capture(line);
         Console.WriteLine($"[{level}] {line}");
     }
 }
