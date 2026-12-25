@@ -1,14 +1,14 @@
 {
   "repository": "https://github.com/tvongaza/valheimCLI.git",
-  "commit": "179ad7af3a043affa84ceb124bb0a75ed2fdadbc",
+  "commit": "7dba18683028f3748edf60ed24a53c2d9a0d3137",
   "package": "Valheim.Cli.Testing",
   "publishedAs": "Valheim.Testing.Cli",
   "version": "0.1.0-preview.4",
-  "packageVersion": "0.6.1-candidate.179ad7a",
+  "packageVersion": "0.6.1-candidate.7dba186",
   "targetFramework": "net10.0",
   "status": "fork preview; upstream merge pending; ValheimTesting publishes this transport as Valheim.Testing.Cli",
   "bundle": {
-    "url": "https://github.com/tvongaza/valheimCLI/releases/download/cli-bundle-179ad7a/valheimcli-bundle-179ad7a.zip",
-    "sha256": "fa0a618204ab385997fa8da9e80e73acfa03feeacfa2a948e67da88f35e02ce5"
+    "url": "https://github.com/tvongaza/valheimCLI/releases/download/cli-bundle-7dba186/valheimcli-bundle-7dba186.zip",
+    "sha256": "14a2977de0346b8c7ba450bf72f00717000790c99ea3a6027bceee492b1d8a44"
   }
 }
