@@ -564,4 +564,37 @@ public sealed class DoublesTests : IDisposable
         try { new BepInEx.Logging.ManualLogSource().LogWarning("bridge pending"); Assert.Equal(new[] { "bridge pending" }, BepInEx.Logging.ManualLogSource.Captured); }
         finally { BepInEx.Logging.ManualLogSource.Captured = null; }
     }
+    [Fact] public void LogLinesFromSeveralThreadsAndWritersAreAllCaptured()
+    {
+        const int threads = 8, perThread = 1000;
+        var captured = BepInEx.Logging.ManualLogSource.Captured = new List<string>();
+        var originalOut = Console.Out;
+        Console.SetOut(System.IO.TextWriter.Null);
+        try
+        {
+            var source = new BepInEx.Logging.ManualLogSource();
+            using var start = new System.Threading.ManualResetEventSlim();
+            var failures = new System.Collections.Concurrent.ConcurrentBag<Exception>();
+            var workers = Enumerable.Range(0, threads).Select(t => new System.Threading.Thread(() =>
+            {
+                start.Wait();
+                try
+                {
+                    for (int i = 0; i < perThread; i++)
+                    {
+                        string line = t + ":" + i;
+                        switch (i % 3) { case 0: source.LogInfo(line); break; case 1: ZLog.Log(line); break; default: UnityEngine.Debug.Log(line); break; }
+                    }
+                }
+                catch (Exception e) { failures.Add(e); }
+            })).ToList();
+            workers.ForEach(w => w.Start());
+            start.Set();
+            workers.ForEach(w => w.Join());
+            Assert.Empty(failures);
+            Assert.Equal(threads * perThread, captured.Count);
+            Assert.Equal(threads * perThread, captured.Distinct().Count());
+        }
+        finally { Console.SetOut(originalOut); BepInEx.Logging.ManualLogSource.Captured = null; }
+    }
 }

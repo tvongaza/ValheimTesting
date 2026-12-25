@@ -14,7 +14,9 @@ namespace BepInEx.Logging
     {
         /// <summary>
         /// When non-null, every log line is also appended here — tests use
-        /// this to observe mod behavior (e.g. what a mod logged at startup).
+        /// this to observe mod behavior (e.g. what a mod logged at startup). Lines are added under a lock, so threads
+        /// logging at once lose none. Enumerating the list while a thread still logs can throw: wait for that thread, or copy
+        /// the list under a lock on it (<c>lock (log) copy = log.ToList();</c>).
         /// </summary>
         [TestOnly] public static System.Collections.Generic.List<string>? Captured;
 
@@ -33,10 +35,18 @@ namespace BepInEx.Logging
         public void LogWarning(object data) => Write("WARN ", data);
         public void LogError(object data) => Write("ERROR", data);
 
+        /// <summary>The one place a log line is added to <see cref="Captured"/>: under a lock on the list itself.</summary>
+        internal static void Capture(string line)
+        {
+            var captured = Captured;
+            if (captured == null) return;
+            lock (captured) captured.Add(line);
+        }
+
         private static void Write(string level, object data)
         {
             string line = data?.ToString() ?? "";
-            Captured?.Add(line);
+            Capture(line);
             System.Console.WriteLine($"[{level}] {line}");
         }
     }

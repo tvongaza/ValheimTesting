@@ -780,7 +780,7 @@ namespace UnityEngine
         private static void Write(string level, object message)
         {
             string line = message?.ToString() ?? "Null";
-            BepInEx.Logging.ManualLogSource.Captured?.Add(line);
+            BepInEx.Logging.ManualLogSource.Capture(line);
             Console.WriteLine($"[{level}] {line}");
         }
     }

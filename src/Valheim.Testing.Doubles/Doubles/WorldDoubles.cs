@@ -203,7 +203,8 @@ namespace Valheim.Testing.Doubles
             var centre = ZoneSystem.GetZonePos(zone);
             global::Heightmap.s_heightmaps.RemoveAll(h => h.transform.position.x == centre.x && h.transform.position.z == centre.z);
         }
-        /// <summary>Captures every log line the mod writes for the rest of the scope.</summary>
+        /// <summary>Captures every log line the mod writes for the rest of the scope. To read it while a thread still logs, see
+        /// <see cref="BepInEx.Logging.ManualLogSource.Captured"/>.</summary>
         public List<string> CaptureLog() => BepInEx.Logging.ManualLogSource.Captured = new List<string>();
         public void Dispose()
         {

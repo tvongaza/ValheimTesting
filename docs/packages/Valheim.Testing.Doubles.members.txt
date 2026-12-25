@@ -157,6 +157,7 @@ BepInEx.Logging.ManualLogSource	method	LogFatal(object) : void	game
 BepInEx.Logging.ManualLogSource	method	LogInfo(object) : void	game
 BepInEx.Logging.ManualLogSource	method	LogMessage(object) : void	game
 BepInEx.Logging.ManualLogSource	method	LogWarning(object) : void	game
+BepInEx.Logging.ManualLogSource	method	static Capture(string) : void	internal
 BepInEx.Logging.ManualLogSource	property	SourceName : string { get; }	game
 BepInEx.Paths	type	static class	game
 BepInEx.Paths	field	static BepInExRootPath : string	game
