@@ -192,7 +192,7 @@ public sealed class TargetedRegressionTests : IDisposable
 
     [Theory]
     [InlineData(9, 180)]
-    [InlineData(300, 3601)]
+    [InlineData(300, 43201)]
     public void RegressionClientUsesTheSameStartAndJoinLimitsAsClientRunPlan(int start, int join)
     {
         var client = new RegressionClient { Character = "disposable", StartSeconds = start, JoinSeconds = join };
@@ -202,10 +202,10 @@ public sealed class TargetedRegressionTests : IDisposable
     }
 
     [Fact]
-    public void RegressionClientAllowsAnHourToEnterAWorldThatGeneratesOnLoad()
+    public void RegressionClientAllowsHoursToEnterAWorldThatGeneratesOnLoad()
     {
         new RegressionClient { Character = "disposable", JoinSeconds = ClientTimeouts.MaximumJoinSeconds }.Validate();
-        Assert.Contains("[--join-seconds 10..3600]", ServerLoad.Usage);
+        Assert.Contains("[--join-seconds 10..43200]", ServerLoad.Usage);
     }
 
     [Fact] public void AnX64RegressionWithAnArm64OnlyLoaderStopsBeforeTheDisposableCopy()
