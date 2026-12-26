@@ -162,7 +162,7 @@ new TerrainRenderer(new TerrainArea(-512,-512,512,512), 2) { Coloring = TerrainC
 
 This writes `review.png` with uncompressed deflate blocks, at about three bytes per pixel. For the same heights, its bytes are identical on every platform and runtime.
 
-This library keeps one palette. For a topographic review map from the same dump CSV, use ValheimCLI's [`examples/world-map.py`](https://github.com/tvongaza/valheimCLI/blob/9aa6b718d648ad8a6d8d4e817b20a326b2eb020a/examples/world-map.py).
+This library keeps one palette. For a topographic review map from the same dump CSV, use ValheimCLI's [`examples/world-map.py`](https://github.com/tvongaza/valheimCLI/blob/7dba18683028f3748edf60ed24a53c2d9a0d3137/examples/world-map.py).
 
 ## Compare terrain sources
 
