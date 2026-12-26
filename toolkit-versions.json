@@ -2,14 +2,14 @@
   "schema": 1,
   "released": {
     "Valheim.Testing": "0.6.0",
-    "Valheim.Testing.Game": "0.6.0",
-    "Valheim.Testing.GameSessions": "0.6.0",
-    "Valheim.Testing.Cli": "0.6.0",
-    "Valheim.Testing.Doubles": "0.6.1",
+    "Valheim.Testing.Game": "0.6.1",
+    "Valheim.Testing.GameSessions": "0.6.1",
+    "Valheim.Testing.Cli": "0.6.1",
+    "Valheim.Testing.Doubles": "0.6.2",
     "Valheim.Testing.Adapter": "0.6.0",
     "Valheim.Testing.Bindings": "0.6.0",
     "Valheim.Testing.Bindings.Tool": "0.6.0",
-    "Valheim.Testing.NativeSmoke": "0.6.1"
+    "Valheim.Testing.NativeSmoke": "0.6.2"
   },
-  "releasedCliCommit": "9aa6b718d648ad8a6d8d4e817b20a326b2eb020a"
+  "releasedCliCommit": "7dba18683028f3748edf60ed24a53c2d9a0d3137"
 }
