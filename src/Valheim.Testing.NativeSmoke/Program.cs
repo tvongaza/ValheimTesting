@@ -10,6 +10,7 @@ if (args.Length != 0 && args[0] == "finish") return ForegroundHold.FinishCommand
 if (args.Length != 0 && args[0] == "detach") return await DetachedSession.RunAsync(args[1..]);
 if (args.Length != 0 && args[0] == "cli") return OwnedCliCommand.Run(args[1..]);
 if (args.Length != 0 && args[0] == "save-world") return WorldSave.Run(args[1..]);
+if (args.Length != 0 && args[0] == "convert-world") return await WorldConversion.RunAsync(args[1..]);
 if (args.Length != 0 && args[0] == "session") return await SessionCommand.RunAsync(args[1..]);
 if (args.Length != 0 && args[0] == "steam-runtime") return MacSteamRuntimeCommand.Run(args[1..]);
 if (args.Length != 0 && args[0] == "server-load-phases") return await ServerLoadPhases.RunAsync(args[1..]);

@@ -55,7 +55,7 @@ internal static class ServerLoad
         TextWriter? SummaryOutput = null,
         GameBuild? InitialHostingBuild = null, FixtureBake.Admission? InitialWorldAdmission = null);
 
-    public static async Task<int> RunAsync(string[] args, Seams? seams = null)
+    public static async Task<int> RunAsync(string[] args, Seams? seams = null, WorldConversion.Run? conversion = null)
     {
         seams ??= new Seams(Loader: ShippedLoader.Choose);
         if (!TryRead(args, out var parsed, out string error, allowImplicitMod: true))
@@ -100,9 +100,9 @@ internal static class ServerLoad
                 InitialWorldAdmission = seams.InitialWorldAdmission ?? DetachedSession.PinnedWorldAdmission(),
                 Shipped = seams.Loader, FrozenServerLoader = seams.FrozenServerLoader, ClientArchitecture = seams.ClientArchitecture, Progress = state,
                 RunInputs = parsed.RunInputs, PluginFiles = parsed.PluginFiles, PluginDirectories = parsed.PluginDirectories,
-                ClientSelection = parsed.ClientSelection,
+                ClientSelection = parsed.ClientSelection, NoMod = conversion != null,
             }, cancel.Token).ConfigureAwait(false);
-            return await RunCampaignAsync(parsed, inputs, output, clock, seams, state, cancel.Token).ConfigureAwait(false);
+            return await RunCampaignAsync(parsed, inputs, output, clock, seams, state, cancel.Token, conversion).ConfigureAwait(false);
         }
         catch (Exception failure) when (failure is ArgumentException or IOException or InvalidDataException or InvalidOperationException or UnauthorizedAccessException or FormatException or JsonException or OperationCanceledException)
         {
@@ -134,7 +134,8 @@ internal static class ServerLoad
     private static string Output(Arguments parsed)
         => SmokeCommandOptions.Output(parsed.Options);
 
-    private static async Task<int> RunCampaignAsync(Arguments parsed, ModInputStage.Inputs inputs, string output, Stopwatch clock, Seams seams, RunState state, CancellationToken cancellation)
+    private static async Task<int> RunCampaignAsync(Arguments parsed, ModInputStage.Inputs inputs, string output, Stopwatch clock, Seams seams, RunState state, CancellationToken cancellation,
+        WorldConversion.Run? conversion = null)
     {
         var serverActor = inputs.Server!;
         var server = serverActor.Recipe;
@@ -155,7 +156,11 @@ internal static class ServerLoad
         var custom = inputs.Scenario;
         var serverScenario = (IOneShotServerScenario?)custom?.Runner;
         string serverLock = Path.Combine(output, "dependencies.lock.json");
-        var bakedBuild = bakeDestination != null ? FixtureBake.CaptureBuild(mods, serverLock, dependencies) : null;
+        // A Mac server's world goes into the host user's own worlds (HostedWorldOnHost), whose recovery proves only a chunked folder its own.
+        if (conversion != null && inputs.Inventory.Hosts[server.Host].Platform == "macos")
+            throw new InvalidOperationException("convert-world runs on a Windows or Linux dedicated server: a Mac server places the world in the user's worlds_local, " +
+                "and recovery there cannot prove a flat pair the run's own. Choose a Windows or Linux server environment.");
+        var bakedBuild = bakeDestination != null || conversion != null ? FixtureBake.CaptureBuild(mods, serverLock, dependencies) : null;
         // Reject a bad or changed world before building an adapter or staging either game actor.
         _ = ModInputStage.VerifyAdmission(inputs.Admission!);
         var fixture = FixtureBake.Prepare(fixtureSource, output, inputs.WorldAdmission, inputs.HostingBuild);
@@ -215,7 +220,9 @@ internal static class ServerLoad
         inputs.RunInputs.Verify();
         files.AddRange(inputs.Files);
         var selectedClient = inputs.ClientMods;
-        var selectedGuids = dependencies.Mods.SelectMany(file => PluginMetadata.Read(file.File).Plugins).Select(plugin => plugin.Guid).ToList();
+        // A CLI-only server (convert-world) deliberately selects ValheimCLI alone: the session adapter proves that it loaded.
+        var selectedGuids = (inputs.NoMod ? new[] { dependencies.CliPlugin } : dependencies.Mods.ToArray())
+            .SelectMany(file => PluginMetadata.Read(file.File).Plugins).Select(plugin => plugin.Guid).ToList();
         var serverGuids = dependencies.Mods.Concat(dependencies.Plugins).SelectMany(file => PluginMetadata.Read(file.File).Plugins).Select(plugin => plugin.Guid)
             .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
         if (selectedGuids.Count == 0) throw new InvalidDataException("No deliberately selected server plugin GUID was found: each --mod must declare a BepInEx plugin.");
@@ -349,9 +356,11 @@ internal static class ServerLoad
                     },
                     Scenario = serverScenario == null
                         ? (session, plan) => Scenario(session, clientPlan, clock, parsed.Switches.Contains("--hold"), worldUid,
-                            bakeDestination != null, parsed.Options.GetValueOrDefault("--before-save-command"), parsed.Options.GetValueOrDefault("--before-save-line"),
+                            bakeDestination != null || conversion != null, parsed.Options.GetValueOrDefault("--before-save-command"), parsed.Options.GetValueOrDefault("--before-save-line"),
                             parsed.Options.GetValueOrDefault("--assert-command"), parsed.Options.GetValueOrDefault("--assert-line"), dependencies,
-                            parsed.Options.GetValueOrDefault("--client-assert-command"), parsed.Options.GetValueOrDefault("--client-assert-line"), selectedClient != null)
+                            parsed.Options.GetValueOrDefault("--client-assert-command"), parsed.Options.GetValueOrDefault("--client-assert-line"), selectedClient != null,
+                            // A converted world's first chunked save writes every object once: allow the longest save the session takes.
+                            conversion != null ? WorldConversion.SaveTimeout : BakeSaveTimeout)
                         : async (session, plan) =>
                         {
                             await Scenario(session, null, clock, false, worldUid, false, null, null, null, null).ConfigureAwait(false);
@@ -366,13 +375,14 @@ internal static class ServerLoad
             if (clientPlan != null) Environment.SetEnvironmentVariable(SmokeSessionContract.PasswordVariable, previousPassword);
         }
         NativeSmokeLogSummary.WriteReport(Path.Combine(output, "evidence"), seams.SummaryLabel, seams.SummaryOutput);
-        if (result == 0 && bakeDestination != null)
+        string? exportTo = bakeDestination ?? conversion?.Destination;
+        if (result == 0 && exportTo != null)
         {
             try
             {
-                FixtureBake.Export(Path.Combine(output, "evidence"), bakeDestination, fixture, bakedBuild!, cancellation,
-                    output, serverInstall, client?.Recipe.Install ?? output);
-                Console.WriteLine("Baked fixture: " + bakeDestination);
+                FixtureBake.Export(Path.Combine(output, "evidence"), exportTo, fixture, bakedBuild!, cancellation,
+                    conversion is null ? null : new Action<string>(conversion.Verify), [output, serverInstall, client?.Recipe.Install ?? output]);
+                Console.WriteLine((conversion == null ? "Baked fixture: " : "Converted fixture: ") + exportTo);
             }
             catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
             {
@@ -393,10 +403,13 @@ internal static class ServerLoad
         return result;
     }
 
+    /// <summary>How long a bake's confirmed save may take.</summary>
+    internal static readonly TimeSpan BakeSaveTimeout = TimeSpan.FromSeconds(90);
+
     // Loaded with the packaged world, joinable, and (with a client) a clean client reading that world.
     internal static Task Scenario(GameSession session, ClientRunPlan? client, Stopwatch clock, bool hold, string worldUid, bool bake,
         string? beforeSaveCommand, string? beforeSaveLine, string? assertCommand, string? assertLine, NativeDependencyLock? dependencies = null,
-        string? clientAssertCommand = null, string? clientAssertLine = null, bool moddedClient = false)
+        string? clientAssertCommand = null, string? clientAssertLine = null, bool moddedClient = false, TimeSpan? saveTimeout = null)
     {
         var server = session.Server!;
         session.Report.Step("selected server mods loaded and world identity matches", () =>
@@ -452,7 +465,7 @@ internal static class ServerLoad
         if (bake)
             session.Report.Step("confirm an advancing save before exporting the fixture", () =>
                 session.Report.Provenance["bakeSaveNumber"] = new SessionControl(server.Game)
-                    .Save(worldUid, TimeSpan.FromSeconds(90)).ToString(CultureInfo.InvariantCulture));
+                    .Save(worldUid, saveTimeout ?? BakeSaveTimeout).ToString(CultureInfo.InvariantCulture));
         return Task.CompletedTask;
     }
 

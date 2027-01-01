@@ -21,7 +21,7 @@ From the client environment the regression takes: the game install, only read; t
 
 ## Fixture and character
 
-The fixture contains exactly one Valheim 1.0 world as the game saved it ([layout](fixture-authoring.md)); a world saved before 1.0 (`<WorldName>.fwl` and `.db`) is refused, so open and save it once in Valheim 1.0 or later. `WorldIdentity.Read(root).UidText` reads its UID from metadata; the filename is not its identity.
+The fixture contains exactly one Valheim 1.0 world as the game saved it ([layout](fixture-authoring.md)); a world saved before 1.0 (`<WorldName>.fwl` and `.db`) is refused, so convert it first with [`valheim-test convert-world`](../packages/Valheim.Testing.NativeSmoke.md#convert-world). `WorldIdentity.Read(root).UidText` reads its UID from metadata; the filename is not its identity.
 
 | Input | Does | Constraint |
 |---|---|---|

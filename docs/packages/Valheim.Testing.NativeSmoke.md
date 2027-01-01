@@ -24,6 +24,7 @@ The tool needs the .NET 10 SDK. If a Homebrew .NET on macOS cannot start the too
 | [`init`](#init) | Creates an editable test project that reruns a `start` or `server-load` run |
 | [`finish`](#hold-and-finish) | Asks a held run to finish and clean up |
 | [`save-world`](#save-world) | Saves a held `start` run's world and copies it out, for a later `start --world-fixture` |
+| [`convert-world`](#convert-world) | Converts a pre-1.0 flat `.fwl`/`.db` world into a chunked `--world-fixture` on a server-only run |
 | [`cli`](#cli) | Sends one strictly pinned command to a running owned client or server |
 | [`env`](#env) | Lists this machine's environments, checks it, and clears what runs left |
 | [`session check`](#session-check) | Checks a session file and, with `--hosts`, its hosts |
@@ -57,7 +58,7 @@ These lifecycle checks and controlled test cases are not a claim of completed na
 | 2 | Usage error (not `server-load-ab`) | Usage error | Usage error |
 | 3 | Refused, or the outcome is unknown | Something refused or left to recover | Refused; no command sent |
 
-`server-load-ab` reports a usage error, `--hold` and `--preflight-only` included, as `REFUSED:` without a usage line, and exits 3. `build`, `init` and `finish` exit 0 when done, 2 on a usage error and 3 when refused. `save-world` exits 0 when the world is saved and copied, 1 when the game was asked to save but no copy was made, 2 on a usage error and 3 when refused before anything was sent.
+`server-load-ab` reports a usage error, `--hold` and `--preflight-only` included, as `REFUSED:` without a usage line, and exits 3. `build`, `init` and `finish` exit 0 when done, 2 on a usage error and 3 when refused. `save-world` exits 0 when the world is saved and copied, 1 when the game was asked to save but no copy was made, 2 on a usage error and 3 when refused before anything was sent. `convert-world` exits 0 when the converted fixture is published, 1 when the run or the export failed (nothing is published), 2 on a usage error and 3 when refused, with `server-load`'s meaning: a refusal of the run itself can follow a copy or launch, so read its evidence and `env status`.
 
 ## Run options
 
@@ -323,6 +324,22 @@ valheim-test start --mod /path/to/MyMod.dll --world-fixture /path/to/saved-world
 4. It writes `fixture-manifest.json`: the world's name, seed and UID, every file's SHA-256, and `savedFrom` (the run ID, the confirmed and copied save numbers, the time, the client's world pins, and from the run's `regression.json` the mod arms with their SHA-256 and `--source` commit, the other plugins, the ValheimCLI core and the world the run started from).
 
 The folder appears complete or not at all. The run stays held: nothing else of it changes, and `finish` cleans it up as usual. The world keeps its UID and the run stages the packaged character fresh, so the character arrives where it does in the packaged world, not where the held run left it. A server's world is not saved this way: bake it with [`server-load --bake-fixture`](../reference/fixture-authoring.md).
+
+## convert-world
+
+```sh
+valheim-test convert-world --flat /path/to/flat-world --output /path/to/converted-world
+valheim-test start --mod /path/to/MyMod.dll --world-fixture /path/to/converted-world
+```
+
+A world saved before Valheim 1.0 is a flat `<name>.fwl` and `<name>.db` pair, which every other command refuses. The game itself is the only converter: it loads the pair and writes the chunked `<name>/` folder when it saves. `convert-world` is a [`server-load --server-only`](#server-load) run with no mod under test (the server loads ValheimCLI alone) that does exactly that, then copies the folder out as a fixture.
+
+1. `--flat DIR` (or its `worlds_local/`) holds exactly the pair and nothing else, named as its metadata names the world (the game saves the world under the file name; rename the copies when the two differ). It is checked before anything is staged, and its `.db` header's object (ZDO) count is read.
+2. The pair is copied into the server's disposable save folder as every fixture is, and the server loads it (`--server-startup-seconds` defaults to 1800 here: a world of millions of objects converts as it loads).
+3. The game is asked to save once and must confirm it (up to 600 seconds), and the server stops cleanly.
+4. The saved `<name>/` folder alone, without the untouched pair or the game's backups, is exported as `NEW_DIR/worlds_local/<name>/` with a `fixture-manifest.json`, as a [bake](../reference/fixture-authoring.md) is. Before it is published, the object count in its `_main.<n>.chunks` is compared with the `.db`'s: a world that lost more than `--max-object-loss` percent (default 1; the game drops obsolete data as it converts) is refused and nothing is published.
+
+It runs on a Windows or Linux server; a Mac server is refused. It prints `CONVERT_WORLD_PASS` with both counts. `--evidence NEW_DIR` names the run's private evidence folder (otherwise a new one in the data folder); `--inventory`, `--server`, `--server-env`, `--loader-package`, `--steam-runtime-package`, `--cli-manifest`, `--cli-files` and `--preflight-only` are `server-load`'s.
 
 ## cli
 
