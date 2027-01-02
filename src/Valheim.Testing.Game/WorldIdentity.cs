@@ -35,7 +35,8 @@ public sealed record WorldIdentity(string Name, string SeedName, int Seed, long 
     /// <item>optional backups the game made beside the world (<c>&lt;name&gt;_backup_auto-&lt;yyyyMMdd-HHmmss&gt;/</c> and every other
     /// kind the game names a backup, <see cref="BackupOf"/>), checked only for the same world name and UID.</item>
     /// </list>
-    /// A pre-1.0 world (<c>&lt;name&gt;.fwl</c> and <c>&lt;name&gt;.db</c>) is refused: open and save it once in Valheim 1.0 or later.
+    /// A pre-1.0 world (<c>&lt;name&gt;.fwl</c> and <c>&lt;name&gt;.db</c>) is refused, except inside <see cref="AdmitFlat"/>:
+    /// <c>valheim-test convert-world</c> loads such a pair on a server and saves it as a chunked fixture.
     /// The metadata holds a length-prefixed package that starts with the world version, the name, the seed name, the seed and
     /// the UID; a world-generation mod's save (Worldhalla) puts a marker word and a length-prefixed block of its own before
     /// the name, which is skipped. Throws <see cref="ArgumentException"/> for a layout problem and <see cref="InvalidDataException"/> for a file
@@ -77,6 +78,16 @@ public sealed record WorldIdentity(string Name, string SeedName, int Seed, long 
         }
         var identity = ParseMetadata(Bytes(layout.Metadata), layout.Metadata, out bool? needsDb);
         if (admit) identity.Admit(target!);
+        if (layout.Flat)
+        {
+            // The game names a flat world by its files (World.LoadWorld: m_worldName is the save's name) and saves it as that folder,
+            // while a fixture is named by its metadata. The two must agree, or the server loads another world than the one named.
+            if (identity.Name != layout.Name)
+                throw new InvalidDataException($"{Slash(layout.Metadata)} names its world \"{identity.Name}\", but the pair is named {layout.Name}: the game would " +
+                    $"save it as {layout.Name}/ while the run asks for {identity.Name}. Rename the copies to {identity.Name}.fwl and {identity.Name}.db and convert those.");
+            if (needsDb == false && identity.WorldVersion >= 30)
+                throw new InvalidDataException($"{Slash(layout.Metadata)} says the world has no saved data, so the game would generate it afresh instead of loading {layout.Name}.db.");
+        }
         if (layout.Lone && needsDb != false)
             throw new InvalidDataException($"The fixture's world {layout.Name} is incomplete: {Slash(layout.Metadata)} does not say the world is new (never saved), but " +
                 $"{layout.Name}/_main.0.db2, .chunks and .ok are missing, so the game would generate the world afresh with another UID. " +
@@ -168,16 +179,47 @@ public sealed record WorldIdentity(string Name, string SeedName, int Seed, long 
         if (target.WorldSupport is not { } support)
             throw new InvalidOperationException($"Cannot establish world-format support for {target} before placing fixture {File}: {target.WorldUnknown ?? target.Unknown ?? "the running host's build is unknown"}. " +
                 "Use owned/install-backed fixture hosting, or load the world manually and attach without asking the toolkit to stage HostWorld.");
-        if (WorldVersion < support.Minimum || WorldVersion > support.Maximum || WorldVersion < support.ChunkedSave)
+        // A flat pre-1.0 save (only inside AdmitFlat) is the other side of the same threshold: the game refuses a .fwl whose version says chunked.
+        bool flat = IsFlatMetadata(File);
+        if (WorldVersion < support.Minimum || WorldVersion > support.Maximum || (flat ? WorldVersion >= support.ChunkedSave : WorldVersion < support.ChunkedSave))
             throw new InvalidDataException($"Fixture {Slash(File)} has world version {WorldVersion}; host {support.Source} ({target}) accepts {support.Minimum} through {support.Maximum} inclusive, " +
-                $"and chunked .fwl2 saves require version {support.ChunkedSave} or later. Choose a compatible host or copy a fresh game-saved fixture; do not change version bytes.");
+                (flat ? $"and a flat .fwl save must be older than version {support.ChunkedSave}. " : $"and chunked .fwl2 saves require version {support.ChunkedSave} or later. ") +
+                "Choose a compatible host or copy a fresh game-saved fixture; do not change version bytes.");
     }
+
+    private static readonly AsyncLocal<bool> FlatAdmitted = new();
+
+    /// <summary>
+    /// While the returned scope is open, in this flow alone, <see cref="Layout"/> also accepts exactly one flat pre-1.0 pair
+    /// <c>&lt;name&gt;.fwl</c> + <c>&lt;name&gt;.db</c> and nothing else (#1053). Only <c>convert-world</c> opens it, around the one
+    /// server run that loads the pair and saves it as the chunked folder; every other path still refuses the pair.
+    /// </summary>
+    internal static IDisposable AdmitFlat()
+    {
+        bool previous = FlatAdmitted.Value;
+        FlatAdmitted.Value = true;
+        return new Restore(() => FlatAdmitted.Value = previous);
+    }
+
+    private sealed class Restore(Action restore) : IDisposable
+    {
+        private Action? _restore = restore;
+        public void Dispose() => Interlocked.Exchange(ref _restore, null)?.Invoke();
+    }
+
+    /// <summary>Whether a metadata path is a flat pair's <c>&lt;name&gt;.fwl</c> at the fixture's root.</summary>
+    internal static bool IsFlatMetadata(string file) =>
+        !file.Contains('/') && !file.Contains('\\') && file.EndsWith(".fwl", StringComparison.Ordinal);
 
     /// <summary>The identity in one metadata file's bytes; <paramref name="file"/> names it in messages and the result.</summary>
     public static WorldIdentity Parse(byte[] bytes, string file) => ParseMetadata(bytes, file, out _);
 
     // The world's files by name alone: what Read checks, and what a pinned manifest (HostedWorld.NameOf) must already hold.
-    internal sealed record WorldFiles(string Name, string Metadata, bool Lone, string? ChunkList, IReadOnlyList<string> Chunks, IReadOnlyList<string> BackupMetadata);
+    internal sealed record WorldFiles(string Name, string Metadata, bool Lone, string? ChunkList, IReadOnlyList<string> Chunks, IReadOnlyList<string> BackupMetadata)
+    {
+        /// <summary>A flat pre-1.0 pair, admitted only inside <see cref="AdmitFlat"/>: <see cref="Metadata"/> is its <c>&lt;name&gt;.fwl</c>.</summary>
+        internal bool Flat { get; init; }
+    }
 
     internal static readonly Regex SaveFile = new(@"^_main\.(0|[1-9][0-9]*)\.(fwl2|db2|chunks|ok)$", RegexOptions.CultureInvariant);
     private static readonly Regex Timestamp = new(@".+(\d{4})-*(\d{2})-*(\d{2})-*(\d{2})-*(\d{2})-*(\d{2})");
@@ -213,9 +255,18 @@ public sealed record WorldIdentity(string Name, string SeedName, int Seed, long 
             if (paths.Any(path => path.Contains('/') && SaveFile.IsMatch(path[(path.LastIndexOf('/') + 1)..])))
                 throw new ArgumentException($"The fixture holds conversion leftovers {Few(flat)} beside its chunked world folder. Omit the old flat .fwl/.db files and backups; copy only the chunked world folder after the game stops.");
             string stem = Regex.Replace(flat[0], @"\.(fwl|db)(\.old)?$", "", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
+            if (FlatAdmitted.Value)
+            {
+                // Exactly the pair the game loads (World.GetMetaPath, GetDBPath): <name>.fwl and <name>.db, and nothing else.
+                if (paths.Count == 2 && paths.Contains(stem + ".fwl", StringComparer.Ordinal) && paths.Contains(stem + ".db", StringComparer.Ordinal))
+                    return new WorldFiles(RequireName(stem), stem + ".fwl", false, null, [], []) { Flat = true };
+                throw new ArgumentException($"A pre-1.0 world to convert is exactly one <name>.fwl and <name>.db pair in a directory of its own, but it holds {Few(paths)}. " +
+                    "Copy only the pair into a new empty directory.");
+            }
             throw new ArgumentException($"The fixture holds {string.Join(" and ", flat.Take(2))}: a world saved before Valheim 1.0, as the flat <name>.fwl and <name>.db pair. " +
-                $"The toolkit loads only Valheim 1.0's chunked saves. Open {stem} once in Valheim 1.0 or later and save it: the game then writes {stem}/ " +
-                $"(_main.<n>.fwl2, .db2, .chunks, .ok and its chunk files). Make the fixture of that {stem}/ folder alone.");
+                $"The toolkit loads only Valheim 1.0's chunked saves. Convert it first: copy the pair into a new empty directory DIR and run " +
+                $"valheim-test convert-world --flat DIR --output NEW_DIR, which loads {stem} on a server-only run, saves it as {stem}/ " +
+                $"(_main.<n>.fwl2, .db2, .chunks, .ok and its chunk files) and copies that out as a fixture.");
         }
         var loose = paths.Where(path => !path.Contains('/')).ToList();
         if (loose.Count != 0)
@@ -301,20 +352,36 @@ public sealed record WorldIdentity(string Name, string SeedName, int Seed, long 
 
     // The chunk files a _main.<n>.chunks lists, named as the game names them (ChunkSaveMapping, 1.0.17): a short version, the
     // ZDO count and the chunk count, then per chunk its index (ushort), size (byte), version (uint) and ZDO count (int).
-    internal static HashSet<string> ChunkFiles(byte[] bytes, string file)
+    internal static HashSet<string> ChunkFiles(byte[] bytes, string file) => ChunkList(bytes, file).Files;
+
+    /// <summary>
+    /// The ZDO (object) count a <c>_main.&lt;n&gt;.chunks</c> states: its total, refused unless it is the sum of every chunk's own count.
+    /// </summary>
+    internal static long ObjectCount(byte[] bytes, string file)
+    {
+        var list = ChunkList(bytes, file);
+        if (list.Total != list.Sum)
+            throw new InvalidDataException($"The chunk list {Slash(file)} states {list.Total:N0} objects, but its chunks hold {list.Sum:N0}.");
+        return list.Total;
+    }
+
+    private static (HashSet<string> Files, int Total, long Sum) ChunkList(byte[] bytes, string file)
     {
         try
         {
+            int total = BinaryPrimitives.ReadInt32LittleEndian(bytes.AsSpan(2));
             int count = BinaryPrimitives.ReadInt32LittleEndian(bytes.AsSpan(6));
             if (count < 0 || count > (bytes.Length - 10) / 11) throw new InvalidDataException("its chunk count does not fit the file");
             var names = new HashSet<string>(StringComparer.Ordinal);
+            long sum = 0;
             for (int i = 0, at = 10; i < count; i++, at += 11)
             {
                 ushort chunk = BinaryPrimitives.ReadUInt16LittleEndian(bytes.AsSpan(at));
                 uint version = BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(at + 3));
                 names.Add(string.Create(CultureInfo.InvariantCulture, $"{chunk >> 8:x2}_{chunk & 0xFF:x2}__{bytes[at + 2]}_{version}.chunk"));
+                sum += BinaryPrimitives.ReadInt32LittleEndian(bytes.AsSpan(at + 7));
             }
-            return names;
+            return (names, total, sum);
         }
         catch (ArgumentOutOfRangeException)
         {

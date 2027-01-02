@@ -28,7 +28,7 @@ Details per row:
 - **World fixture.** A fixture holds one Valheim 1.0 world folder `<name>/`, exactly as the game saved it, and nothing else. `WorldIdentity.Read` refuses, naming the file and what to do:
   - a save that is not all four `_main.<n>.fwl2`, `.db2`, `.chunks` and `.ok` files. The one exception is a world never saved: a lone `_main.0.fwl2` whose metadata says so. Without its data the game silently makes a fresh world.
   - a second save set, or a `.chunk` file that `_main.<n>.chunks` does not list. The game deletes both when it loads the world, so the run would not load the pinned files. A listed chunk that is missing fails the game's load.
-  - a pre-1.0 world (`<name>.fwl` and `<name>.db`). Open it once in Valheim 1.0 or later and save it; the game then writes the `<name>/` folder.
+  - a pre-1.0 world (`<name>.fwl` and `<name>.db`). Convert it with [`valheim-test convert-world`](../packages/Valheim.Testing.NativeSmoke.md#convert-world), which loads it on a server-only run and saves it as the `<name>/` folder.
   - anything else at the root, or in the world folder besides a client's minimap cache (`cacheMinimap*`), such as Finder's `.DS_Store`: remove it.
   - a world name with a date and an underscore after a nonempty prefix, such as `Base_20261021-120000`: the game takes it for a backup of another save. A lone initial underscore, as in `_Base20261021120000`, is allowed.
 

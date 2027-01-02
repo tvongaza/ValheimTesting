@@ -25,6 +25,7 @@ internal static class ToolCommandLine
         ["detach"] = DetachedSession.Usage,
         ["cli"] = OwnedCliCommand.Usage,
         ["save-world"] = WorldSave.Usage,
+        ["convert-world"] = WorldConversion.Usage,
         ["session"] = SessionCommand.Usage,
         ["steam-runtime"] = MacSteamRuntimeCommand.Usage,
     };
@@ -83,6 +84,7 @@ internal static class ToolCommandLine
         output.WriteLine(DetachedSession.Usage + " (experimental local detached dedicated server; Task Scheduler on Windows)");
         output.WriteLine(OwnedCliCommand.Usage + " (one strictly pinned command to a running owned local client or server)");
         output.WriteLine(WorldSave.Usage + " (saves a held start run's hosted world and copies it out for start --world-fixture)");
+        output.WriteLine(WorldConversion.Usage + " (loads a pre-1.0 flat .fwl/.db world on a server-only run and saves it as a chunked --world-fixture)");
         output.WriteLine(SessionCommand.Usage + " (read only; --hosts adds the host checks)");
         output.WriteLine(MacSteamRuntimeCommand.Usage + " (review and pin SteamCMD's Mac server libraries)");
         output.WriteLine("valheim-test COMMAND --help prints that command's usage; valheim-test --version prints this tool's version.");

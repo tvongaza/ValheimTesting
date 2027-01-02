@@ -205,10 +205,18 @@ internal static class FixtureBake
     }
 
     internal static void Export(string evidence, string destination, Input input, BuildInputs build, params string[] protectedPaths) =>
-        Export(evidence, destination, input, build, CancellationToken.None, protectedPaths);
+        Export(evidence, destination, input, build, CancellationToken.None, null, protectedPaths);
 
     internal static void Export(string evidence, string destination, Input input, BuildInputs build, CancellationToken cancellation,
-        params string[] protectedPaths)
+        params string[] protectedPaths) => Export(evidence, destination, input, build, cancellation, null, protectedPaths);
+
+    /// <summary>
+    /// The saved world of a passed, cleanly stopped run, copied out as a pinned fixture that appears at once. A flat pre-1.0 source
+    /// (convert-world, #1053) is saved by the game as its chunked folder beside the untouched pair: the fixture is that folder alone.
+    /// <paramref name="verifyCopy"/> checks the complete copy's <c>worlds_local</c> before it is published.
+    /// </summary>
+    internal static void Export(string evidence, string destination, Input input, BuildInputs build, CancellationToken cancellation,
+        Action<string>? verifyCopy, string[] protectedPaths)
     {
         cancellation.ThrowIfCancellationRequested();
         destination = ProtectedPaths.Resolve(destination); // write where the checks looked
@@ -232,15 +240,30 @@ internal static class FixtureBake
             throw new InvalidDataException("Expected exactly one fetched server world copy after the clean stop.");
         string world = Directory.Exists(ordinary) ? ordinary : mac;
         if (Directory.Exists(Path.Combine(world, "worlds_local"))) world = Path.Combine(world, "worlds_local");
-        var identity = WorldIdentity.Read(world);
-        if (identity.Uid != input.Identity.Uid || identity.Name != input.Identity.Name)
-            throw new InvalidDataException("The saved world does not match the source fixture's name and UID.");
-        var finalSave = Regex.Match(identity.File.Replace('\\', '/'), @"/_main\.(\d+)\.fwl2$", RegexOptions.CultureInvariant);
-        if (!finalSave.Success || !uint.TryParse(finalSave.Groups[1].Value, NumberStyles.None, CultureInfo.InvariantCulture, out uint exportedSaveNumber))
-            throw new InvalidDataException("The exported world has no numbered chunked save; its final save cannot be identified.");
-        if (exportedSaveNumber < saveNumber)
-            throw new InvalidDataException($"The fetched world is save {exportedSaveNumber}, older than the confirmed save {saveNumber}.");
-        var files = WorldFixture.Manifest(world);
+        uint Saved(WorldIdentity identity)
+        {
+            if (identity.Uid != input.Identity.Uid || identity.Name != input.Identity.Name)
+                throw new InvalidDataException("The saved world does not match the source fixture's name and UID.");
+            var finalSave = Regex.Match(identity.File.Replace('\\', '/'), @"/_main\.(\d+)\.fwl2$", RegexOptions.CultureInvariant);
+            if (!finalSave.Success || !uint.TryParse(finalSave.Groups[1].Value, NumberStyles.None, CultureInfo.InvariantCulture, out uint number))
+                throw new InvalidDataException("The exported world has no numbered chunked save; its final save cannot be identified.");
+            if (number < saveNumber)
+                throw new InvalidDataException($"The fetched world is save {number}, older than the confirmed save {saveNumber}.");
+            return number;
+        }
+        // The game leaves a converted flat pair where it was and may add its own backups beside the new folder: only <name>/ is the fixture.
+        bool converted = WorldIdentity.IsFlatMetadata(input.Identity.File);
+        IReadOnlyDictionary<string, string> files;
+        if (converted)
+        {
+            // Hash the saved folder alone: the untouched .db beside it can be gigabytes.
+            string savedFolder = Path.Combine(world, input.Identity.Name);
+            if (!Directory.Exists(savedFolder) || !Directory.EnumerateFiles(savedFolder).Any())
+                throw new InvalidDataException($"The server saved no {input.Identity.Name}/ folder beside the flat pair; the world was not converted.");
+            files = WorldFixture.Manifest(savedFolder).ToDictionary(file => Path.Combine(input.Identity.Name, file.Key), file => file.Value, StringComparer.Ordinal);
+        }
+        else files = WorldFixture.Manifest(world);
+        uint exportedSaveNumber = converted ? 0 : Saved(WorldIdentity.Read(world));
         if (files.Count == input.Files.Count && files.All(file => input.Files.TryGetValue(file.Key, out var hash) &&
                 hash.Equals(file.Value, StringComparison.OrdinalIgnoreCase)))
             throw new InvalidDataException("The fetched world is byte-identical to the source fixture despite the reported save; no baked fixture was exported.");
@@ -253,10 +276,15 @@ internal static class FixtureBake
             string copy = Path.Combine(temporary, "worlds_local");
             Directory.CreateDirectory(copy);
             CopyFiles(world, copy, files, cancellation);
-            WorldFixture.Verify(world, files);
+            if (converted) // the saved folder as it was read; the pair and backups beside it are not the fixture's
+                WorldFixture.Verify(Path.Combine(world, input.Identity.Name), files.ToDictionary(file => file.Key[(input.Identity.Name.Length + 1)..],
+                    file => file.Value, StringComparer.Ordinal));
+            else WorldFixture.Verify(world, files);
             WorldFixture.Verify(copy, files);
             var outputIdentity = WorldIdentity.Read(copy);
-            if (outputIdentity.Uid != identity.Uid) throw new InvalidDataException("The exported world UID changed during copying.");
+            if (converted) exportedSaveNumber = Saved(outputIdentity);
+            else if (outputIdentity.Uid != input.Identity.Uid) throw new InvalidDataException("The exported world UID changed during copying.");
+            verifyCopy?.Invoke(copy);
             VerifyBuild(build);
             var selected = new SortedDictionary<string, string>(build.Mods.ToDictionary(mod => mod.Name, mod => mod.Sha256), StringComparer.Ordinal);
             var manifest = new

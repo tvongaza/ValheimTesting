@@ -371,7 +371,7 @@ public sealed class WorldFixtureLayoutTests : IDisposable
         File.WriteAllText(Path.Combine(fixture, "Campaign.db"), "world");
         var error = Assert.Throws<ArgumentException>(() => WorldIdentity.Read(fixture));
         Assert.Contains("a world saved before Valheim 1.0", error.Message);
-        Assert.Contains("Open Campaign once in Valheim 1.0 or later and save it", error.Message);
+        Assert.Contains("valheim-test convert-world --flat DIR --output NEW_DIR", error.Message);
         // The same refusal by name alone, before any file is read (a plan's pinned manifest).
         Assert.Contains("before Valheim 1.0", Assert.Throws<ArgumentException>(() => HostedWorld.NameOf(["Campaign.fwl", "Campaign.db"])).Message);
     }

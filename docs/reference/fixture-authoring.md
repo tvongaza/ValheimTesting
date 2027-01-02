@@ -8,7 +8,7 @@ A bake runs your mod once on an owned dedicated server and saves the world. It t
 
 ## Fixture admission
 
-Give the game-saved chunked world folder, directly or under `worlds_local/`. Stop the game before copying it. When conversion left old flat `.fwl`, `.db`, `.old` files or flat backups beside the chunked folder, omit those leftovers from the fixture; keep the saved chunked folder alone. A flat-only world still needs to be opened and saved by a compatible game first. The game's chunked backup folders, including `_backup_cloud-`, may remain when their name and UID match the active world.
+Give the game-saved chunked world folder, directly or under `worlds_local/`. Stop the game before copying it. When conversion left old flat `.fwl`, `.db`, `.old` files or flat backups beside the chunked folder, omit those leftovers from the fixture; keep the saved chunked folder alone. A flat-only world is converted first with [`valheim-test convert-world`](../packages/Valheim.Testing.NativeSmoke.md#convert-world). The game's chunked backup folders, including `_backup_cloud-`, may remain when their name and UID match the active world.
 
 The toolkit inspects the actual selected hosting installation's assembly bytes before input builds, bundle extraction and runtime staging. Its verified compatibility predicate supplies the supported world-version interval; its `ChunkedSave` declaration supplies the chunked-format threshold. Network versions, Steam IDs and toolkit versions do not supply those bounds. A missing, changed, malformed or unrecognized declaration or predicate refuses the fixture. Choose a compatible installation or copy a fresh game-saved fixture; do not change version bytes.
 

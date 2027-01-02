@@ -597,7 +597,9 @@ internal static class ModInputStage
                 throw new ArgumentException("--no-mod requires an explicit no-mod request.");
             return;
         }
-        if (request.Route != Route.Hosted) throw new ArgumentException("--no-mod is supported only by start.");
+        // A server-only CLI-only run is convert-world's (#1053): it asks for one in code; server-load's parser has no --no-mod.
+        if (request.Route != Route.Hosted && !(request.Route == Route.Dedicated && request.Switches.Contains("--server-only")))
+            throw new ArgumentException("--no-mod is supported only by start.");
         var supplied = request.Options.Keys.ToHashSet(StringComparer.Ordinal);
         foreach (var (key, count) in new[] { ("--mod", request.Mods.Count), ("--search-root", request.SearchRoots.Count),
             ("--optional-reference", request.OptionalReferences.Count), ("--dependency", request.Dependencies.Count),
