@@ -67,7 +67,7 @@ public sealed class NativeSmokeOutputTests
     }
     [Theory]
     [InlineData("9")]
-    [InlineData("3601")]
+    [InlineData("43201")]
     [InlineData("-1")]
     [InlineData("600.5")]
     [InlineData("invalid")]
@@ -79,10 +79,11 @@ public sealed class NativeSmokeOutputTests
         Assert.Contains("--join-seconds", error);
     }
 
-    // A world that generates its content on load can take 20 to 40 minutes to become joinable.
+    // A world that generates its content on load can take 20 minutes on a fast PC and hours on a 16 GB Mac to become joinable.
     [Theory]
     [InlineData("600")]
     [InlineData("3600")]
+    [InlineData("43200")]
     public void StartAcceptsLongWorldEntryDeadlineForFirstGeneration(string seconds)
     {
         Assert.True(StartArguments.TryRead(
